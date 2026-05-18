@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Molecular Avançado</title>
+
+<style>
+body {
+    margin: 0;
+    background: #121214;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    overflow: hidden;
+    color: #e1e1e6;
+}
+
+#painel {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    background: rgba(32, 32, 36, 0.85);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding: 18px;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    z-index: 10;
+    width: 280px;
+}
+
+.titulo-painel {
+    font-weight: bold;
+    color: #ff9f43;
+    margin-bottom: 12px;
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.label-controle {
+    font-size: 0.85rem;
+    color: #c4c4cc;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+}
+
+.label-controle span {
+    color: #ff9f43;
+    font-weight: bold;
+}
+
+.controle-item {
+    margin-bottom: 15px;
+}
+
+.controle-item:last-child {
+    margin-bottom: 0;
+}
+
+select {
+    width: 100%;
+    padding: 8px 10px;
+    background: #121214;
+    border: 1px solid #323238;
+    color: #e1e1e6;
+    border-radius: 6px;
+    outline: none;
+    cursor: pointer;
+    font-size: 0.85rem;
+}
+
+select:focus {
+    border-color: #ff9f43;
+}
+
+input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 5px;
+    background: #121214;
+    border-radius: 3px;
+    outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ff9f43;
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.2);
+}
+
+canvas {
+    display: block;
+    background: #0c0c0e;
+}
+
+/* OTIMIZAÇÕES DE LAYOUT RESPONSIVO (SMARTPHONES) */
+@media (max-width: 600px) {
+    #painel {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        padding: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+    }
+
+    .titulo-painel {
+        width: 100%;
+        margin-bottom: 2px;
+        font-size: 0.85rem;
+    }
+
+    .controle-item {
+        margin-bottom: 0;
+        flex: 1;
+        min-width: 130px;
+    }
+}
+
+/* Ajuste específico para celulares deitados (modo paisagem horizontal) */
+@media (max-height: 500px) and (max-width: 900px) {
+    #painel {
+        top: 10px;
+        left: 10px;
+        bottom: 10px;
+        width: 220px;
+        overflow-y: auto;
+        display: block;
+    }
+    .controle-item {
+        margin-bottom: 10px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="painel">
+    <div class="titulo-painel">Controle de Processo</div>
+    
+    <div class="controle-item">
+        <label class="label-controle">Processo</label>
+        <select id="modo">
+            <option value="proteina">Desnaturação de Proteínas</option>
+            <option value="emulsao">Emulsificação</option>
+            <option value="calor">Troca de Calor</option>
+        </select>
+    </div>
+
+    <div class="controle-item">
+        <label class="label-controle">Temp. / Agitação <span id="t">20</span></label>
+        <input type="range" id="temp" min="0" max="100" value="20">
+    </div>
+
+    <div class="controle-item">
+        <label class="label-controle">Tempo <span id="ti">0</span></label>
+        <input type="range" id="tempo" min="0" max="20" value="0">
+    </div>
+</div>
+
+<canvas id="sim"></canvas>
+
+<script>
+const canvas = document.getElementById("sim");
+const ctx = canvas.getContext("2d");
+
+// Escalonamento dinâmico responsivo do Canvas
+function redimensionar() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', () => {
+    redimensionar();
+    recalcularCentros();
+});
+redimensionar();
+
+// ================= PROTEÍNA (Fórmulas Originais) =================
+class Proteina {
+    constructor(cx, cy) {
+        this.cx = cx;
+        this.cy = cy;
+        this.offsetX = Math.random() * 120 - 60;
+        this.offsetY = Math.random() * 120 - 60;
+        this.finalX = (Math.random() * 1000 - 500);
+        this.finalY = (Math.random() * 600 - 300);
+        this.rot = Math.random() * Math.PI;
+        this.seed = Math.random() * 1000;
+    }
+
+    draw(des, temp) {
+        let vibracao = temp / 100 * 3;
+
+        for (let camada = 0; camada < 4; camada++) {
+            ctx.beginPath();
+            let pontos = 200;
+            let voltas = 6 + camada;
+
+            for (let i = 0; i < pontos; i++) {
+                let t = i / pontos;
+                let ang = t * voltas * Math.PI * 2 + this.seed;
+                let ruido = Math.sin(t * 10 + camada) * 3;
+                let raio = (25 + ruido) * (1 - des) + 1;
+
+                let baseX = this.cx + this.offsetX * (1 - des) + this.finalX * des;
+                let baseY = this.cy + this.offsetY * (1 - des) + this.finalY * des;
+
+                let x = baseX + Math.cos(ang + this.rot) * raio + t * 300 * des + (Math.random() - 0.5) * vibracao;
+                let y = baseY + Math.sin(ang + this.rot) * raio + (Math.random() - 0.5) * vibracao;
+
+                if (i == 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle = "rgba(242, 163, 60, 0.75)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+    }
+}
+
+// ================= EMULSÃO (Fórmulas Originais) =================
+class Gota {
+    constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.base = 40 + Math.random() * 30;
+        this.vx = Math.random() * 2 - 1;
+        this.vy = Math.random() * 2 - 1;
+    }
+
+    draw(intens, temp) {
+        let r = this.base * (1 - intens) + 8;
+
+        this.x += this.vx * (1 + temp / 50);
+        this.y += this.vy * (1 + temp / 50);
+
+        if (this.x < r || this.x > canvas.width - r) this.vx *= -1;
+        if (this.y < r || this.y > canvas.height - r) this.vy *= -1;
+
+        // Correção de amostragem caso a tela mude drasticamente
+        if (this.x < 0) this.x = r;
+        if (this.x > canvas.width) this.x = canvas.width - r;
+        if (this.y < 0) this.y = r;
+        if (this.y > canvas.height) this.y = canvas.height - r;
+
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#f2c94c";
+        ctx.fill();
+
+        // camada dinâmica periférica
+        let moleculas = 20;
+        for (let i = 0; i < moleculas; i++) {
+            let ang = i / moleculas * Math.PI * 2;
+            let mx = this.x + Math.cos(ang) * (r + 5 + Math.sin(Date.now() * 0.002 + i) * 2);
+            let my = this.y + Math.sin(ang) * (r + 5 + Math.sin(Date.now() * 0.002 + i) * 2);
+
+            ctx.beginPath();
+            ctx.arc(mx, my, 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = "#2f80ed";
+            ctx.fill();
+        }
+    }
+}
+
+// ================= CALOR (Fórmulas Originais) =================
+class Particula {
+    constructor(x, y, quente) {
+        this.x = x;
+        this.y = y;
+        this.baseEnergia = quente ? 1 : 0.2;
+        this.energia = this.baseEnergia;
+        this.vx = (Math.random() - 0.5) * 4;
+        this.vy = (Math.random() - 0.5) * 4;
+    }
+
+    move(temp) {
+        let fatorTemp = temp / 100;
+        this.energia += (this.baseEnergia * fatorTemp - this.energia) * 0.02;
+
+        this.x += this.vx * (0.5 + this.energia * 3);
+        this.y += this.vy * (0.5 + this.energia * 3);
+
+        if (this.x < 4 || this.x > canvas.width - 4) this.vx *= -1;
+        if (this.y < 4 || this.y > canvas.height - 4) this.vy *= -1;
+    }
+
+    draw() {
+        let corR = Math.floor(255 * this.energia);
+        let corB = Math.floor(255 * (1 - this.energia));
+
+        ctx.fillStyle = `rgb(${corR}, 20, ${corB})`;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+// ================= INSTANCIAÇÃO DOS ELEMENTOS =================
+let proteinas = [];
+let gotas = [];
+let particulas = [];
+
+function recalcularCentros() {
+    proteinas = [];
+    let centros = [
+        [canvas.width * 0.3, canvas.height * 0.4],
+        [canvas.width * 0.7, canvas.height * 0.4],
+        [canvas.width * 0.4, canvas.height * 0.7],
+        [canvas.width * 0.6, canvas.height * 0.7]
+    ];
+
+    centros.forEach(c => {
+        for (let i = 0; i < 25; i++) {
+            proteinas.push(new Proteina(c[0], c[1]));
+        }
+    });
+}
+
+// Instanciação inicial
+recalcularCentros();
+
+for (let i = 0; i < 15; i++) {
+    gotas.push(new Gota());
+}
+
+for (let i = 0; i < 200; i++) {
+    let quente = i < 100;
+    let x = quente ? Math.random() * canvas.width * 0.4 : canvas.width * 0.6 + Math.random() * canvas.width * 0.4;
+    let y = Math.random() * canvas.height;
+    particulas.push(new Particula(x, y, quente));
+}
+
+// ================= LOOP DE EXECUÇÃO PRINCIPAL =================
+function loop() {
+    let modo = document.getElementById("modo").value;
+    let temp = parseFloat(document.getElementById("temp").value);
+    let tempo = parseFloat(document.getElementById("tempo").value);
+
+    document.getElementById("t").innerText = temp;
+    document.getElementById("ti").innerText = tempo;
+
+    let intensidade = ((temp) / 100) + (tempo / 40);
+    if (intensidade > 1) intensidade = 1;
+
+    // Fundo escuro estético reativo de acordo com a temperatura ambiente
+    let rBg = Math.floor(12 + temp * 0.15);
+    let bBg = Math.floor(14 + (100 - temp) * 0.1);
+    ctx.fillStyle = `rgb(${rBg}, 12, ${bBg})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // FUNÇÃO 1: PROTEÍNA
+    if (modo == "proteina") {
+        proteinas.forEach(p => p.draw(intensidade, temp));
+    }
+
+    // FUNÇÃO 2: EMULSÃO
+    if (modo == "emulsao") {
+        gotas.forEach(g => g.draw(intensidade, temp));
+    }
+
+    // FUNÇÃO 3: CALOR
+    if (modo == "calor") {
+        particulas.forEach(p => {
+            p.move(temp);
+            p.draw();
+        });
+
+        // Troca de calor visível por colisões físicas estruturais
+        for (let i = 0; i < particulas.length; i++) {
+            for (let j = i + 1; j < particulas.length; j++) {
+                let dx = particulas[i].x - particulas[j].x;
+                let dy = particulas[i].y - particulas[j].y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist < 12) {
+                    let diff = particulas[i].energia - particulas[j].energia;
+                    let troca = diff * 0.05 * (temp / 50);
+
+                    particulas[i].energia -= troca;
+                    particulas[j].energia += troca;
+                }
+            }
+        }
+    }
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
